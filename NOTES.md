@@ -48,12 +48,30 @@ File access).
   learning rate 5e-5 with linear warmup, on CPU. Tested on 4,000 of the newest CVEs.
 - **Fair comparison:** a TF-IDF + Logistic Regression baseline trained on (a) all labelled CVEs and
   (b) the exact same 16,000 CVEs as DistilBERT.
-- **Results:** PENDING (from `ai-engine/out/attack_metrics.csv` once training finishes).
+- **Results** (same 4,000 newest CVEs; source `ai-engine/out/attack_metrics.csv`):
+
+  | Model | Trained on | Accuracy | Macro F1 |
+  |---|---|---|---|
+  | TF-IDF + Logistic Regression | all ~2 lakh labelled CVEs | **89.6%** | **0.875** |
+  | TF-IDF + Logistic Regression | same 16,000 as DistilBERT | 85.1% | 0.827 |
+  | DistilBERT (fine-tuned) | 16,000 balanced CVEs, 1 epoch, CPU | 85.5% | 0.833 |
+
+- **How to explain it:** with the *same* data, DistilBERT is slightly better than the baseline (85.5% vs
+  85.1%), so language understanding helps. But the baseline trained on 12× more data wins clearly (89.6%):
+  more data beat a smarter model here, because CPU-only training limited DistilBERT to 16,000 CVEs and
+  1 epoch. More data / more epochs on a GPU is the obvious next step.
+- **Hardest type:** Information disclosure (F1 0.65 baseline, 0.62 DistilBERT): its descriptions overlap
+  with access-control bugs. **Easiest:** Memory corruption (F1 0.96 baseline, 0.92 DistilBERT).
+- **What runs in production:** the baseline, because it is both the most accurate *and* tiny (5 MB, no
+  PyTorch), which suits a 1 GB server. DistilBERT is kept as the research comparison and published on
+  Hugging Face.
 
 ### Quantization for deployment
 
-- **Claim to make:** "We quantized the model about 4× smaller for deployment on a 1 GB server, with
-  minimal accuracy loss."
+- **Status:** not needed for deployment any more, since the baseline (5 MB) outperformed DistilBERT and is
+  what the server runs. Only claim the line below if quantization is actually done and measured.
+- **Claim to make (only once measured):** "We quantized the model about 4× smaller for deployment on a
+  1 GB server, with minimal accuracy loss."
 - **Why:** the server has 1 GB RAM; DistilBERT with PyTorch needs roughly 1 GB on its own. Converting to
   ONNX and storing weights as 8-bit instead of 32-bit removes PyTorch and shrinks the model.
 - **Model size before → after:** PENDING
