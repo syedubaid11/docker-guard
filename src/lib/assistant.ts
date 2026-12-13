@@ -1,6 +1,6 @@
 // AI Security Assistant: answers questions about one scan using Gemini (hosted, so no RAM cost on the server).
 // "RAG" here = we retrieve the relevant rows of this scan from our database and put them in the prompt.
-const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
 const TOP_N = 25;
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
