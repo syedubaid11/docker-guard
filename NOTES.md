@@ -62,6 +62,10 @@ File access).
   1 epoch. More data / more epochs on a GPU is the obvious next step.
 - **Hardest type:** Information disclosure (F1 0.65 baseline, 0.62 DistilBERT): its descriptions overlap
   with access-control bugs. **Easiest:** Memory corruption (F1 0.96 baseline, 0.92 DistilBERT).
+- **A concrete example where DistilBERT wins:** Log4Shell (CVE-2021-44228). The baseline labels it
+  "Injection" because its description talks about LDAP/JNDI lookups (words it links to LDAP injection);
+  DistilBERT, which reads the whole sentence, correctly says "Code execution" (91% confidence).
+  Overall accuracy favours the baseline, but the models make different mistakes.
 - **What runs in production:** the baseline, because it is both the most accurate *and* tiny (5 MB, no
   PyTorch), which suits a 1 GB server. DistilBERT is kept as the research comparison and published on
   Hugging Face.

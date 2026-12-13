@@ -43,6 +43,7 @@ export function startScanWorker() {
             ...v,
             riskScore: risks[i]?.risk ?? null,
             riskReasons: risks[i]?.reasons ?? [],
+            attackType: risks[i]?.attackType ?? null,
           })),
         }),
         prisma.scan.update({

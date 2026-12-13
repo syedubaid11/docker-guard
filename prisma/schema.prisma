@@ -56,6 +56,8 @@ model Vulnerability {
   // Output of the ML risk model: chance (0-1) of being exploited, and the top reasons (from SHAP).
   riskScore        Float?
   riskReasons      String[]
+  // From the NLP classifier: e.g. "Code execution". Null when there was no description to read.
+  attackType       String?
 
   @@index([scanId])
   @@index([severity])

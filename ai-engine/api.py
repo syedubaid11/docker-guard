@@ -16,6 +16,8 @@ from features import to_frame
 bundle = joblib.load(Path(__file__).parent / "out" / "model.joblib")
 PRE, MODEL = bundle["pre"], bundle["model"]
 NAMES = PRE.get_feature_names_out()
+# Attack-type classifier (TF-IDF + LogReg from train_attack.py): beat DistilBERT and needs no PyTorch.
+ATTACK = joblib.load(Path(__file__).parent / "out" / "attack_baseline.joblib")
 
 # Plain-English text for the CVSS vector parts that make a CVE riskier.
 CVSS_TEXT = {
@@ -68,13 +70,19 @@ def predict(cves: list[Cve]):
     risk = MODEL.predict_proba(X)[:, 1]
     # SHAP values from XGBoost itself; the last column is the base value, not a feature.
     contribs = MODEL.get_booster().predict(xgboost.DMatrix(X), pred_contribs=True)[:, :-1]
+    attack = ATTACK.predict(df["description"])
 
     results = []
     for i, row in enumerate(df.itertuples()):
         # Only features this CVE actually has, that pushed its risk up, strongest first.
         pushing_up = sorted((c for c in X[i].indices if contribs[i, c] > 0), key=lambda c: -contribs[i, c])
         reasons = [text for c in pushing_up if (text := reason(NAMES[c], row))][:3]
-        results.append({"id": row.id, "risk": round(float(risk[i]), 4), "reasons": reasons})
+        results.append({
+            "id": row.id,
+            "risk": round(float(risk[i]), 4),
+            "reasons": reasons,
+            "attack_type": attack[i] if row.description else None,
+        })
     return results
 
 
@@ -91,5 +99,9 @@ if __name__ == "__main__":
     print(log4shell, local_bug, sep="\n")
     assert log4shell["risk"] > local_bug["risk"], "Log4Shell should score higher than a minor local bug"
     assert log4shell["reasons"], "Log4Shell should come with reasons"
+    sqli = predict([Cve(id="SQLI", vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", score=9.8,
+                        description="SQL injection in the login form allows attackers to run arbitrary SQL commands.")])
+    assert sqli[0]["attack_type"] == "Injection", sqli[0]["attack_type"]
+    assert predict([Cve(id="NO-TEXT", vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", score=9.8)])[0]["attack_type"] is None
     assert predict([]) == []
     print("api.py ok")
