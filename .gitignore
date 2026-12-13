@@ -7,7 +7,7 @@
 /ai-engine/train.log
 /ai-engine/train_attack.log
 # Fine-tuned DistilBERT is ~260 MB: too big for git; retrain with train_attack.py.
-/ai-engine/out/attack_bert
+/ai-engine/models/attack_bert
 __pycache__/
 .claude/worktrees/
 .claude/

@@ -1,7 +1,7 @@
 """DockerGuard AI engine: scores CVEs with the trained model and explains each score.
 
 Run:        uvicorn api:app --port 8000
-Self-check: python api.py   (needs out/model.joblib from train.py)
+Self-check: python api.py   (needs models/model.joblib from train.py)
 """
 from pathlib import Path
 
@@ -13,11 +13,11 @@ from pydantic import BaseModel
 
 from features import to_frame
 
-bundle = joblib.load(Path(__file__).parent / "out" / "model.joblib")
+bundle = joblib.load(Path(__file__).parent / "models" / "model.joblib")
 PRE, MODEL = bundle["pre"], bundle["model"]
 NAMES = PRE.get_feature_names_out()
 # Attack-type classifier (TF-IDF + LogReg from train_attack.py): beat DistilBERT and needs no PyTorch.
-ATTACK = joblib.load(Path(__file__).parent / "out" / "attack_baseline.joblib")
+ATTACK = joblib.load(Path(__file__).parent / "models" / "attack_baseline.joblib")
 
 # Plain-English text for the CVSS vector parts that make a CVE riskier.
 CVSS_TEXT = {
