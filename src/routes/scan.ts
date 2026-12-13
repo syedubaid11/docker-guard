@@ -23,14 +23,17 @@ scanRouter.post('/', async (req: Request, res: Response) => {
 
   try {
     const scan = await prisma.scan.create({ data: { image, userId } });
-    const job = await scanQueue.add('scan', { scanId: scan.id, image });
+    // Use the scan id as the job id: BullMQ's own counter restarts at 1 when Redis is reset,
+    // which collides with jobIds already saved (jobId is @unique).
+    const job = await scanQueue.add('scan', { scanId: scan.id, image }, { jobId: scan.id });
     await prisma.scan.update({
       where: { id: scan.id },
       data: { jobId: job.id ?? null },
     });
 
     return res.status(202).json({ scanId: scan.id, status: scan.status });
-  } catch {
+  } catch (err) {
+    console.error('failed to enqueue scan:', err);
     return res.status(500).json({ message: 'failed to enqueue scan' });
   }
 });
