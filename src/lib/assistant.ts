@@ -1,6 +1,7 @@
 // AI Security Assistant: answers questions about one scan using Gemini (hosted, so no RAM cost on the server).
 // "RAG" here = we retrieve the relevant rows of this scan from our database and put them in the prompt.
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const TOP_N = 25;
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
@@ -57,18 +58,19 @@ export async function askAssistant(image: string, vulns: ScanVuln[], messages: C
   if (!key) throw new Error('GEMINI_API_KEY is not set');
 
   const question = messages[messages.length - 1].content;
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `${SYSTEM}\n\n${buildContext(image, vulns, question)}` }] },
-        contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-      }),
-      signal: AbortSignal.timeout(30_000),
-    },
-  );
+  const instructions = `${SYSTEM}\n\n${buildContext(image, vulns, question)}`;
+  // Gemini calls the assistant's turns "model" instead of "assistant".
+  const chat = messages.map((message) => ({
+    role: message.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: message.content }],
+  }));
+
+  const res = await fetch(GEMINI_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: instructions }] }, contents: chat }),
+    signal: AbortSignal.timeout(30_000),
+  });
   if (!res.ok) throw new Error(`Gemini returned HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
 
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
