@@ -1,0 +1,32 @@
+== Baseline (all train data) ==
+                        precision    recall  f1-score   support
+
+ Access control bypass      0.901     0.887     0.894      1260
+        Code execution      0.887     0.874     0.880       340
+     Denial of service      0.820     0.938     0.875       291
+           File access      0.847     0.890     0.868       237
+Information disclosure      0.590     0.730     0.653       233
+             Injection      0.961     0.895     0.927       247
+     Memory corruption      0.985     0.943     0.964       845
+            Web attack      0.965     0.909     0.936       547
+
+              accuracy                          0.896      4000
+             macro avg      0.870     0.883     0.875      4000
+          weighted avg      0.903     0.896     0.898      4000
+
+
+== DistilBERT ==
+                        precision    recall  f1-score   support
+
+ Access control bypass      0.916     0.821     0.866      1260
+        Code execution      0.846     0.841     0.844       340
+     Denial of service      0.699     0.928     0.798       291
+           File access      0.700     0.907     0.790       237
+Information disclosure      0.517     0.781     0.622       233
+             Injection      0.913     0.891     0.902       247
+     Memory corruption      0.985     0.862     0.919       845
+            Web attack      0.957     0.887     0.920       547
+
+              accuracy                          0.855      4000
+             macro avg      0.817     0.865     0.833      4000
+          weighted avg      0.878     0.855     0.861      4000

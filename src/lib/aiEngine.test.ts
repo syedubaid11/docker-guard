@@ -10,13 +10,14 @@ test('predictRisk sends only CVEs with a vector and puts scores back in the righ
   let sent: { id: string }[] = [];
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     sent = JSON.parse(String(init.body));
-    return Response.json(sent.map((c) => ({ id: c.id, risk: c.id === 'A' ? 0.9 : 0.1, reasons: ['r'] })));
+    return Response.json(sent.map((c) => ({ id: c.id, risk: c.id === 'A' ? 0.9 : 0.1, reasons: ['r'], attack_type: 'Injection' })));
   });
 
   const out = await predictRisk([vuln('A', 'CVSS:3.1/AV:N'), vuln('NO-VECTOR', null), vuln('B', 'CVSS:3.1/AV:L')]);
 
   assert.deepEqual(sent.map((c) => c.id), ['A', 'B']);
-  assert.deepEqual(out, [{ risk: 0.9, reasons: ['r'] }, null, { risk: 0.1, reasons: ['r'] }]);
+  const scored = (risk: number) => ({ risk, reasons: ['r'], attackType: 'Injection' });
+  assert.deepEqual(out, [scored(0.9), null, scored(0.1)]);
 });
 
 test('predictRisk returns nulls instead of failing the scan when the engine is down', async (t) => {

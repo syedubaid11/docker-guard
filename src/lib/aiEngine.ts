@@ -1,6 +1,6 @@
 const AI_ENGINE_URL = process.env.AI_ENGINE_URL ?? 'http://localhost:8000';
 
-export type Risk = { risk: number; reasons: string[] };
+export type Risk = { risk: number; reasons: string[]; attackType: string | null };
 
 type VulnInput = {
   vulnerabilityId: string;
@@ -16,6 +16,7 @@ type VulnInput = {
 export async function predictRisk(vulns: VulnInput[]): Promise<(Risk | null)[]> {
   const out: (Risk | null)[] = vulns.map(() => null);
   // The model was trained only on CVEs with a CVSS v3 vector, so only those get a score.
+  // shortcut: those without a vector also get no attack type; send them separately if many come back untagged.
   const scored = vulns.flatMap((v, i) => (v.cvssVector ? [i] : []));
   if (scored.length === 0) return out;
 
@@ -36,8 +37,8 @@ export async function predictRisk(vulns: VulnInput[]): Promise<(Risk | null)[]> 
       signal: AbortSignal.timeout(60_000),
     });
     if (!res.ok) throw new Error(`AI engine returned HTTP ${res.status}`);
-    const risks = (await res.json()) as Risk[];
-    risks.forEach((r, k) => (out[scored[k]] = { risk: r.risk, reasons: r.reasons }));
+    const risks = (await res.json()) as { risk: number; reasons: string[]; attack_type: string | null }[];
+    risks.forEach((r, k) => (out[scored[k]] = { risk: r.risk, reasons: r.reasons, attackType: r.attack_type }));
   } catch (err) {
     console.error('risk prediction skipped:', err);
   }
