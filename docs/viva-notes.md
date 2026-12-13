@@ -19,13 +19,13 @@ measured is marked **PENDING** and must not be quoted until it is filled in.
   precision, recall, F1, PR-AUC, and "share of attacked CVEs caught in the top 1% / 5%".
 - **Result:** ranked by our XGBoost model, the top 1% of new CVEs contains **18%** of the ones later
   attacked, versus **11%** when ranked by CVSS score alone. PR-AUC **0.039** vs **0.011** for CVSS.
-  (Source: `ai-engine/out/metrics.csv`.)
+  (Source: `ai-engine/results/metrics.csv`.)
 - **Three models compared:** Logistic Regression, Random Forest, XGBoost. XGBoost was best.
 - **EPSS comparison, stated honestly:** EPSS scores far higher, but we used *today's* EPSS scores, which
   already include attacks seen after each CVE was published. So EPSS is shown as an upper reference with
   hindsight, not a fair head-to-head baseline.
 - **Explainable AI:** SHAP shows why each score is high, e.g. "Can be attacked over the network",
-  "No login needed". The SHAP chart is `ai-engine/out/shap_summary.png`.
+  "No login needed". The SHAP chart is `ai-engine/results/shap_summary.png`.
 - **Runs on CPU:** XGBoost trains in about 20 minutes on a laptop CPU and predicts in milliseconds;
   no GPU needed.
 
@@ -48,7 +48,7 @@ File access).
   learning rate 5e-5 with linear warmup, on CPU. Tested on 4,000 of the newest CVEs.
 - **Fair comparison:** a TF-IDF + Logistic Regression baseline trained on (a) all labelled CVEs and
   (b) the exact same 16,000 CVEs as DistilBERT.
-- **Results** (same 4,000 newest CVEs; source `ai-engine/out/attack_metrics.csv`):
+- **Results** (same 4,000 newest CVEs; source `ai-engine/results/attack_metrics.csv`):
 
   | Model | Trained on | Accuracy | Macro F1 |
   |---|---|---|---|

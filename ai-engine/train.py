@@ -7,7 +7,7 @@ Run (Google Colab, or any Python 3.10+):
     pip install -r requirements.txt
     python train.py
 
-Outputs in ./out:
+Outputs (model in ./models, charts and metrics in ./results):
     metrics.csv        comparison table of the three models and two baselines
     shap_summary.png   which features push the risk score up or down
     model.joblib       the trained XGBoost model + its feature builder, for the API
@@ -37,7 +37,7 @@ from sklearn.preprocessing import MaxAbsScaler, OneHotEncoder
 from features import CVSS_KEYS, to_frame
 
 HERE = Path(__file__).parent
-DATA, OUT = HERE / "data", HERE / "out"
+DATA, MODELS, RESULTS = HERE / "data", HERE / "models", HERE / "results"
 NOW = pd.Timestamp.now(tz="UTC")
 
 # Start at 2016: older CVEs only have a CVSS v3 vector if NVD went back and re-scored them,
@@ -109,7 +109,8 @@ def top_share(y_true, score, fraction):
 
 def main():
     DATA.mkdir(exist_ok=True)
-    OUT.mkdir(exist_ok=True)
+    MODELS.mkdir(exist_ok=True)
+    RESULTS.mkdir(exist_ok=True)
 
     kev = json.loads(fetch(KEV, "kev.json").read_text(encoding="utf-8"))
     exploited = {v["cveID"] for v in kev["vulnerabilities"]}
@@ -175,7 +176,7 @@ def main():
         results.append(score_row(name, y_test, score, score >= 0.5))
 
     table = pd.DataFrame(results).round(4)
-    table.to_csv(OUT / "metrics.csv", index=False)
+    table.to_csv(RESULTS / "metrics.csv", index=False)
     print(table.to_string(index=False))
 
     # Explainable AI: SHAP values on ~3000 test CVEs spread across the whole test period.
@@ -186,12 +187,12 @@ def main():
     shap.summary_plot(
         contributions, sample.toarray(), feature_names=list(pre.get_feature_names_out()), max_display=20, show=False
     )
-    plt.savefig(OUT / "shap_summary.png", dpi=150, bbox_inches="tight")
+    plt.savefig(RESULTS / "shap_summary.png", dpi=150, bbox_inches="tight")
 
     # XGBoost is the model the API serves (it is the one SHAP explains above).
     # If another model wins in metrics.csv, say so in the report rather than hiding it.
-    joblib.dump({"pre": pre, "model": xgb}, OUT / "model.joblib")
-    print("saved", OUT / "model.joblib")
+    joblib.dump({"pre": pre, "model": xgb}, MODELS / "model.joblib")
+    print("saved", MODELS / "model.joblib")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,34 @@ DockerGuard checks a Docker image (a packaged app) for known security holes, the
 
 This page explains the parts of the system and how they talk to each other, in plain words.
 
+## Where things are
+
+```
+docker-guard/
+├── src/                      API server (Node.js + TypeScript)
+│   ├── index.ts              starts the server, mounts the routes
+│   ├── routes/               HTTP endpoints: auth.ts (signup/login), scan.ts (start/list/get scans)
+│   ├── middleware/auth.ts    checks the login token (JWT)
+│   ├── queues/scanQueue.ts   puts scan jobs into Redis
+│   ├── workers/scanWorker.ts takes a job: runs Trivy, asks the AI engine, saves results
+│   ├── lib/                  helpers: trivy.ts, aiEngine.ts (calls the AI engine), prisma.ts, redis.ts (+ tests)
+│   └── generated/prisma/     auto-generated database client, never edit by hand
+├── prisma/schema.prisma      database tables (users, scans, vulnerabilities)
+├── ai-engine/                AI server (Python + FastAPI), only the API talks to it
+│   ├── api.py                the server: POST /predict -> risk score, reasons, attack type
+│   ├── features.py           turns a CVE into model inputs (shared by api.py and training)
+│   ├── train.py              trains the risk model (run on a laptop, not the server)
+│   ├── train_attack.py       trains the attack-type classifier
+│   ├── attack_types.py       CWE -> attack type mapping used for training labels
+│   ├── models/               trained models the server loads
+│   ├── results/              metrics and charts for the report
+│   └── data/                 downloaded NVD/KEV data (not in git)
+├── docs/viva-notes.md        numbers and talking points for the viva
+├── Dockerfile                builds the API image
+├── docker-compose.yml        runs api + ai-engine + redis + trivy on the server
+└── .github/workflows/        build, test and deploy on merge to main
+```
+
 ---
 
 
@@ -194,7 +222,7 @@ This endpoint is **internal**. The website never calls it, and it can't be reach
 | Where it runs | [ai-engine/api.py](ai-engine/api.py), started with `uvicorn api:app --port 8000` |
 | Who calls it | `predictRisk()` in [src/lib/aiEngine.ts](src/lib/aiEngine.ts), called by the worker in [src/workers/scanWorker.ts](src/workers/scanWorker.ts) right after Trivy finishes |
 | How the API finds it | The `AI_ENGINE_URL` setting: `http://ai-engine:8000` inside docker compose, `http://localhost:8000` when running locally |
-| What model it uses | `ai-engine/out/model.joblib`, trained once by [ai-engine/train.py](ai-engine/train.py) on about 3 lakh public CVEs (NVD) labelled with CISA's list of actually-attacked ones (KEV). Training is not done on the server. |
+| What model it uses | `ai-engine/models/model.joblib`, trained once by [ai-engine/train.py](ai-engine/train.py) on about 3 lakh public CVEs (NVD) labelled with CISA's list of actually-attacked ones (KEV). Training is not done on the server. |
 
 ### Where its input comes from
 

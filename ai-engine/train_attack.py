@@ -2,8 +2,8 @@
 
 Run:         python train_attack.py
 Smoke test:  PER_CLASS=20 TEST_N=200 python train_attack.py
-Writes to ./out: attack_metrics.csv, attack_report.txt, attack_confusion.png,
-                 attack_baseline.joblib, attack_bert/
+Writes to ./results: attack_metrics.csv, attack_report.txt, attack_confusion.png;
+and to ./models: attack_baseline.joblib, attack_bert/
 """
 import os
 import time
@@ -25,7 +25,7 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_
 import train
 from attack_types import LABELS, label_from_cwes
 
-OUT = train.OUT
+MODELS, RESULTS = train.MODELS, train.RESULTS
 BERT = "distilbert-base-uncased"
 PER_CLASS = int(os.environ.get("PER_CLASS", 2000))
 TEST_N = int(os.environ.get("TEST_N", 4000))
@@ -96,7 +96,8 @@ def bert_predict(tok, model, texts):
 
 def main():
     torch.manual_seed(0)
-    OUT.mkdir(exist_ok=True)
+    MODELS.mkdir(exist_ok=True)
+    RESULTS.mkdir(exist_ok=True)
     train_df, test_df = load_split()
     test_df = test_df.sample(min(TEST_N, len(test_df)), random_state=0)
     sample = train_df.groupby("label").sample(PER_CLASS, random_state=0)  # same count per attack type
@@ -117,25 +118,25 @@ def main():
         "DistilBERT (fine-tuned)": bert,
     }
     table = pd.DataFrame([scores(name, truth, pred) for name, pred in preds.items()]).round(4)
-    table.to_csv(OUT / "attack_metrics.csv", index=False)
+    table.to_csv(RESULTS / "attack_metrics.csv", index=False)
     print(table.to_string(index=False))
 
     report = "\n\n".join(
         f"== {name} ==\n{classification_report(truth, pred, digits=3, zero_division=0)}" for name, pred in preds.items()
     )
-    (OUT / "attack_report.txt").write_text(report, encoding="utf-8")
+    (RESULTS / "attack_report.txt").write_text(report, encoding="utf-8")
 
     ConfusionMatrixDisplay.from_predictions(
         truth, bert, labels=LABELS, normalize="true", values_format=".2f", xticks_rotation=45, cmap="Blues"
     )
     plt.title("DistilBERT attack-type confusion (rows = true type)")
     plt.gcf().set_size_inches(10, 8)
-    plt.savefig(OUT / "attack_confusion.png", dpi=150, bbox_inches="tight")
+    plt.savefig(RESULTS / "attack_confusion.png", dpi=150, bbox_inches="tight")
 
-    joblib.dump(full, OUT / "attack_baseline.joblib")
-    model.save_pretrained(OUT / "attack_bert")
-    tok.save_pretrained(OUT / "attack_bert")
-    print("saved models to", OUT)
+    joblib.dump(full, MODELS / "attack_baseline.joblib")
+    model.save_pretrained(MODELS / "attack_bert")
+    tok.save_pretrained(MODELS / "attack_bert")
+    print("saved models to", MODELS)
 
 
 if __name__ == "__main__":
