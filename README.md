@@ -6,7 +6,6 @@ This page explains the parts of the system and how they talk to each other, in p
 
 ---
 
-## The parts, as a restaurant
 
 | Part | What it is | Restaurant version |
 |---|---|---|
