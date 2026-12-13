@@ -26,17 +26,15 @@ export function buildContext(image: string, vulns: ScanVuln[], question: string)
   const named = new Set((question.match(/CVE-\d{4}-\d+/gi) ?? []).map((id) => id.toUpperCase()));
   const picked = vulns.filter((v, i) => i < TOP_N || named.has(v.vulnerabilityId.toUpperCase()));
 
-  const rows = picked.map((v) =>
-    [
-      v.vulnerabilityId,
-      `${v.pkgName} ${v.installedVersion} -> ${v.fixedVersion ?? 'no fix yet'}`,
-      v.severity,
-      v.riskScore != null ? `exploit risk ${Math.round(v.riskScore * 100)}%` : 'risk not scored',
-      v.attackType ?? 'attack type unknown',
-      v.title ?? '',
-      v.riskReasons.length ? `why: ${v.riskReasons.join('; ')}` : '',
-    ].join(' | '),
-  );
+  // One line per CVE, columns in the same order as the header below.
+  const rows = picked.map((item) => {
+    const versions = `${item.pkgName} ${item.installedVersion} -> ${item.fixedVersion ?? 'no fix yet'}`;
+    const risk = item.riskScore != null ? `exploit risk ${Math.round(item.riskScore * 100)}%` : 'risk not scored';
+    const attackType = item.attackType ?? 'attack type unknown';
+    const why = item.riskReasons.length ? `why: ${item.riskReasons.join('; ')}` : '';
+
+    return [item.vulnerabilityId, versions, item.severity, risk, attackType, item.title ?? '', why].join(' | ');
+  });
 
   return [
     `Image: ${image}`,
