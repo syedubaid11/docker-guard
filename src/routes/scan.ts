@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { scanQueue } from '../queues/scanQueue';
 import { requireAuth } from '../middleware/auth';
+import { askAssistant, type ChatMessage } from '../lib/assistant';
 
 const scanRouter = Router();
 
@@ -56,6 +57,51 @@ scanRouter.get('/:scanId', async (req: Request, res: Response) => {
     return res.status(200).json(scan);
   } catch {
     return res.status(500).json({ message: 'failed to fetch scan' });
+  }
+});
+
+// AI Security Assistant: chat about one finished scan. Body: { messages: [{ role, content }] }, last one from the user.
+scanRouter.post('/:scanId/chat', async (req: Request, res: Response) => {
+  const { messages } = req.body as { messages?: unknown };
+  const valid =
+    Array.isArray(messages) &&
+    messages.length > 0 &&
+    messages.length <= 20 &&
+    messages.every(
+      (m) =>
+        (m?.role === 'user' || m?.role === 'assistant') &&
+        typeof m.content === 'string' &&
+        m.content.trim().length > 0 &&
+        m.content.length <= 2000,
+    ) &&
+    messages[messages.length - 1].role === 'user';
+  if (!valid) {
+    return res.status(400).json({ message: 'messages must be 1-20 {role, content} items ending with a user message' });
+  }
+
+  try {
+    const scan = await prisma.scan.findUnique({
+      where: { id: String(req.params.scanId) },
+      include: {
+        vulnerabilities: {
+          orderBy: { riskScore: { sort: 'desc', nulls: 'last' } },
+          // Only what the prompt needs: descriptions would make 1000+ CVEs heavy on a 1 GB server.
+          select: {
+            vulnerabilityId: true, pkgName: true, installedVersion: true, fixedVersion: true, severity: true,
+            title: true, riskScore: true, riskReasons: true, attackType: true,
+          },
+        },
+      },
+    });
+    if (!scan) return res.status(404).json({ message: 'scan not found' });
+    if (scan.userId !== req.user!.id) return res.status(403).json({ message: 'forbidden' });
+    if (scan.status !== 'DONE') return res.status(409).json({ message: 'scan is not finished yet' });
+
+    const reply = await askAssistant(scan.image, scan.vulnerabilities, messages as ChatMessage[]);
+    return res.status(200).json({ reply });
+  } catch (err) {
+    console.error('assistant failed:', err);
+    return res.status(502).json({ message: 'the assistant is unavailable right now' });
   }
 });
 

@@ -1,0 +1,78 @@
+// AI Security Assistant: answers questions about one scan using Gemini (hosted, so no RAM cost on the server).
+// "RAG" here = we retrieve the relevant rows of this scan from our database and put them in the prompt.
+const GEMINI_MODEL = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+const TOP_N = 25;
+
+export type ChatMessage = { role: 'user' | 'assistant'; content: string };
+
+export type ScanVuln = {
+  vulnerabilityId: string;
+  pkgName: string;
+  installedVersion: string;
+  fixedVersion: string | null;
+  severity: string;
+  title: string | null;
+  riskScore: number | null;
+  riskReasons: string[];
+  attackType: string | null;
+};
+
+// vulns must already be sorted by risk (highest first), as the scan route returns them.
+export function buildContext(image: string, vulns: ScanVuln[], question: string): string {
+  const counts: Record<string, number> = {};
+  for (const v of vulns) counts[v.severity] = (counts[v.severity] ?? 0) + 1;
+
+  // The riskiest CVEs, plus any CVE the user names even if it is further down the list.
+  const named = new Set((question.match(/CVE-\d{4}-\d+/gi) ?? []).map((id) => id.toUpperCase()));
+  const picked = vulns.filter((v, i) => i < TOP_N || named.has(v.vulnerabilityId.toUpperCase()));
+
+  const rows = picked.map((v) =>
+    [
+      v.vulnerabilityId,
+      `${v.pkgName} ${v.installedVersion} -> ${v.fixedVersion ?? 'no fix yet'}`,
+      v.severity,
+      v.riskScore != null ? `exploit risk ${Math.round(v.riskScore * 100)}%` : 'risk not scored',
+      v.attackType ?? 'attack type unknown',
+      v.title ?? '',
+      v.riskReasons.length ? `why: ${v.riskReasons.join('; ')}` : '',
+    ].join(' | '),
+  );
+
+  return [
+    `Image: ${image}`,
+    `Total vulnerabilities: ${vulns.length} (${Object.entries(counts).map(([s, n]) => `${s}: ${n}`).join(', ')})`,
+    `Riskiest first (CVE | package installed -> fixed | severity | exploit risk | attack type | title | why):`,
+    ...rows,
+  ].join('\n');
+}
+
+const SYSTEM = `You are DockerGuard's Security Assistant. Explain container security problems in simple English for beginners.
+Use the scan data below as your source of truth; if it does not contain the answer, say so instead of guessing.
+Keep answers short (under 150 words unless asked for more). When suggesting a fix, be concrete: which package to upgrade
+to which version, or which newer/smaller base image to use. "Exploit risk" comes from DockerGuard's ML model trained on
+CISA's list of actually-exploited CVEs.`;
+
+export async function askAssistant(image: string, vulns: ScanVuln[], messages: ChatMessage[]): Promise<string> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error('GEMINI_API_KEY is not set');
+
+  const question = messages[messages.length - 1].content;
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: `${SYSTEM}\n\n${buildContext(image, vulns, question)}` }] },
+        contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+      }),
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!res.ok) throw new Error(`Gemini returned HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+
+  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const reply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
+  if (!reply) throw new Error('Gemini returned no answer');
+  return reply;
+}
